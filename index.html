@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profil & Kalorie — Offline</title>
+  <style>
+    :root {
+      --bg: #0f1215;
+      --card: #181d22;
+      --text: #f3f5f7;
+      --muted: #9aa4b0;
+      --accent: #22c55e;
+      --border: #2a323b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .wrap { max-width: 680px; margin: 0 auto; display: grid; gap: 14px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    h1, h2 { margin: 0 0 12px; font-size: 1.15rem; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    input, select, button {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #101418;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    button {
+      background: var(--accent);
+      color: #07130b;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    button.secondary {
+      background: #252d36;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .stat {
+      background: #101418;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .stat b { display: block; font-size: 1.2rem; color: var(--accent); }
+    .meal-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+    .meal-item:last-child { border-bottom: none; }
+    .status { font-size: 0.82rem; color: var(--accent); min-height: 18px; margin-top: 6px; }
+    .quick-list { margin: 0; padding-left: 18px; color: var(--muted); font-size: 0.9rem; }
+    .quick-list li { margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Ustawienia profilu (zapis trwały)</h1>
+      <div class="grid3">
+        <div>
+          <label for="age">Wiek (lata)</label>
+          <input id="age" type="number" min="14" max="100" />
+        </div>
+        <div>
+          <label for="weight">Waga (kg)</label>
+          <input id="weight" type="number" step="0.1" min="35" max="250" />
+        </div>
+        <div>
+          <label for="height">Wzrost (cm)</label>
+          <input id="height" type="number" min="120" max="230" />
+        </div>
+      </div>
+      <div style="margin-top:10px;">
+        <label for="goal">Cel</label>
+        <select id="goal">
+          <option value="maintain">Utrzymanie wagi</option>
+          <option value="cut">Redukcja (lekki deficyt)</option>
+          <option value="lean">Rzeźba / forma przy pracy fizycznej</option>
+        </select>
+      </div>
+      <button id="saveBtn" type="button">Zapisz ustawienia</button>
+      <div id="saveStatus" class="status"></div>
+
+      <div class="stats">
+        <div class="stat">
+          <span style="font-size:0.78rem;color:var(--muted);">Szacowane zapotrzebowanie</span>
+          <b id="kcalTarget">— kcal</b>
+        </div>
+        <div class="stat">
+          <span style="font-size:0.78rem;color:var(--muted);">Cel białka</span>
+          <b id="proteinTarget">— g</b>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Szybki wpis posiłku (np. „200g kurczak, 100g ryz, 2 jajka”)</h2>
+      <input id="mealInput" type="text" placeholder="Wpisz co jadłeś..." />
+      <button id="addMealBtn" type="button">Dodaj do dzisiejszego dnia</button>
+      <div id="mealStatus" class="status"></div>
+      <div id="mealList" style="margin-top:8px;"></div>
+      <div style="margin-top:10px;font-weight:700;">
+        Suma dzisiaj: <span id="todayKcal">0</span> kcal | Białko: <span id="todayProtein">0</span> g
+      </div>
+      <button id="clearMealsBtn" class="secondary" type="button">Wyczyść dzisiejsze posiłki</button>
+    </div>
+
+    <div class="card">
+      <h2>Szybkie opcje pod Air Fryer i Lidlomix</h2>
+      <ul class="quick-list">
+        <li><strong>Air Fryer (12–15 min):</strong> filety z kurczaka lub udka bez kości + mrożone warzywa na patelnię + oliwa w sprayu.</li>
+        <li><strong>Lidlomix:</strong> szybka kasza/ryż z warzywami i twarogiem/skyr lub zupa krem z mrożonek i kurczaka.</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    const PROFILE_KEY = 'app_profile_v1';
+    const MEALS_KEY = 'app_meals_v1';
+
+    const defaultProfile = {
+      age: 35,
+      weight: 85,
+      height: 178,
+      goal: 'lean'
+    };
+
+    const ageEl = document.getElementById('age');
+    const weightEl = document.getElementById('weight');
+    const heightEl = document.getElementById('height');
+    const goalEl = document.getElementById('goal');
+    const saveStatusEl = document.getElementById('saveStatus');
+
+    function loadProfile() {
+      try {
+        const raw = localStorage.getItem(PROFILE_KEY);
+        if (!raw) return { ...defaultProfile };
+        const parsed = JSON.parse(raw);
+        return {
+          age: Number(parsed.age) || defaultProfile.age,
+          weight: Number(parsed.weight) || defaultProfile.weight,
+          height: Number(parsed.height) || defaultProfile.height,
+          goal: parsed.goal || defaultProfile.goal
+        };
+      } catch {
+        return { ...defaultProfile };
+      }
+    }
+
+    function renderTargets(p) {
+      const bmr = 10 * p.weight + 6.25 * p.height - 5 * p.age + 5;
+      let mult = 1.65;
+      if (p.goal === 'cut') mult = 1.45;
+      if (p.goal === 'lean') mult = 1.55;
+      const kcal = Math.round(bmr * mult);
+      const protein = Math.round(p.weight * 1.9);
+      document.getElementById('kcalTarget').textContent = `${kcal} kcal`;
+      document.getElementById('proteinTarget').textContent = `${protein} g`;
+    }
+
+    function saveProfile() {
+      const profile = {
+        age: Number(ageEl.value) || defaultProfile.age,
+        weight: Number(weightEl.value) || defaultProfile.weight,
+        height: Number(heightEl.value) || defaultProfile.height,
+        goal: goalEl.value
+      };
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+      renderTargets(profile);
+      saveStatusEl.textContent = 'Zapisano w pamięci przeglądarki.';
+    }
+
+    function estimateMeal(text) {
+      const clean = text.toLowerCase().replace(',', '.');
+      const gramsMatch = clean.match(/(\d+(?:\.\d+)?)\s*g/);
+      const grams = gramsMatch ? parseFloat(gramsMatch[1]) : 150;
+
+      if (clean.includes('kurczak') || clean.includes('indyk') || clean.includes('piers') || clean.includes('pierś')) {
+        return { kcal: Math.round((grams / 100) * 165), protein: Math.round((grams / 100) * 31) };
+      }
+      if (clean.includes('ryz') || clean.includes('ryż') || clean.includes('makaron') || clean.includes('kasz')) {
+        return { kcal: Math.round((grams / 100) * 130), protein: Math.round((grams / 100) * 3) };
+      }
+      if (clean.includes('jaj')) {
+        const eggsMatch = clean.match(/(\d+)\s*jaj/);
+        const count = eggsMatch ? parseInt(eggsMatch[1], 10) : 2;
+        return { kcal: count * 72, protein: count * 6 };
+      }
+      if (clean.includes('skyr') || clean.includes('twarog') || clean.includes('twaróg')) {
+        return { kcal: Math.round((grams / 100) * 90), protein: Math.round((grams / 100) * 14) };
+      }
+      return { kcal: Math.round((grams / 100) * 140), protein: Math.round((grams / 100) * 8) };
+    }
+
+    function todayKey() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function loadMeals() {
+      try {
+        const all = JSON.parse(localStorage.getItem(MEALS_KEY) || '{}');
+        return Array.isArray(all[todayKey()]) ? all[todayKey()] : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveMeals(list) {
+      const all = JSON.parse(localStorage.getItem(MEALS_KEY) || '{}');
+      all[todayKey()] = list;
+      localStorage.setItem(MEALS_KEY, JSON.stringify(all));
+    }
+
+    function renderMeals() {
+      const list = loadMeals();
+      const container = document.getElementById('mealList');
+      container.innerHTML = '';
+      let sumKcal = 0;
+      let sumProt = 0;
+
+      list.forEach((m) => {
+        sumKcal += m.kcal;
+        sumProt += m.protein;
+        const row = document.createElement('div');
+        row.className = 'meal-item';
+        row.innerHTML = `<span>${m.text}</span><strong>${m.kcal} kcal · ${m.protein}g B</strong>`;
+        container.appendChild(row);
+      });
+
+      document.getElementById('todayKcal').textContent = sumKcal;
+      document.getElementById('todayProtein').textContent = sumProt;
+    }
+
+    document.getElementById('saveBtn').addEventListener('click', saveProfile);
+    [ageEl, weightEl, heightEl, goalEl].forEach((el) => {
+      el.addEventListener('change', saveProfile);
+    });
+
+    document.getElementById('addMealBtn').addEventListener('click', () => {
+      const input = document.getElementById('mealInput');
+      const text = input.value.trim();
+      if (!text) return;
+      const est = estimateMeal(text);
+      const list = loadMeals();
+      list.push({ text, kcal: est.kcal, protein: est.protein });
+      saveMeals(list);
+      input.value = '';
+      document.getElementById('mealStatus').textContent = `Dodano: ~${est.kcal} kcal, ${est.protein}g białka.`;
+      renderMeals();
+    });
+
+    document.getElementById('clearMealsBtn').addEventListener('click', () => {
+      saveMeals([]);
+      renderMeals();
+      document.getElementById('mealStatus').textContent = 'Wyczyszczono listę na dziś.';
+    });
+
+    const initialProfile = loadProfile();
+    ageEl.value = initialProfile.age;
+    weightEl.value = initialProfile.weight;
+    heightEl.value = initialProfile.height;
+    goalEl.value = initialProfile.goal;
+    renderTargets(initialProfile);
+    renderMeals();
+  </script>
+</body>
+</html>
